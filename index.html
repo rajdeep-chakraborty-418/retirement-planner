@@ -211,31 +211,25 @@
       <div id="method" class="method"></div>
     </details>
 
-    <div class="card ai">
-      <h3>Ask Claude for a full financial plan</h3>
-      <p class="hint">Sends your inputs and the projection above to Claude using <b>your own Anthropic API key</b>, straight from this browser. Usage is billed to your API account.</p>
-      <div class="grid3">
-        <label class="field">Anthropic API key
-          <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off">
-        </label>
-        <label class="field">Model
-          <select id="model">
-            <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (balanced)</option>
-            <option value="claude-opus-5-5">Claude Opus 5.5 (deepest)</option>
-            <option value="claude-haiku-5-5">Claude Haiku 5.5 (fastest)</option>
-          </select>
-        </label>
-        <label class="field check"><input type="checkbox" id="rememberKey"> Remember key on this device</label>
-      </div>
-      <label class="field">Anything else Claude should know? (optional)
-        <textarea id="aiNotes" rows="2" placeholder="e.g. I want low risk, I may take part-time work, parents depend on me"></textarea>
-      </label>
-      <div class="nav-row">
-        <button class="btn" id="btnCopyPrompt" title="Copy the full prompt to paste into claude.ai instead">Copy prompt</button>
-        <button class="btn primary" id="btnAsk">Get Claude's plan</button>
-      </div>
-      <div id="aiOut" class="ai-out"></div>
+    <div class="card ai" id="claudeCard">
+      <h3><span class="num">7</span>Claude's full financial plan</h3>
+      <ol class="ai-steps">
+        <li><b>Copy the prompt.</b> It holds all your inputs and the projections above, and asks Claude to answer in a fixed format.
+          <label class="field">Anything else Claude should know? (optional)
+            <textarea id="aiNotes" rows="2" placeholder="e.g. I want low risk, I may take part-time work, parents depend on me"></textarea>
+          </label>
+          <div class="nav-row left"><button class="btn primary" id="btnCopyPrompt">Copy prompt</button><a class="btn ghost" href="https://claude.ai/new" target="_blank" rel="noopener">Open claude.ai ↗</a></div>
+        </li>
+        <li><b>Paste it into a new chat on claude.ai</b> and send.</li>
+        <li><b>Copy Claude's whole reply and paste it here.</b>
+          <textarea id="aiReply" rows="5" placeholder="Paste Claude's reply here (the block that starts with ```json)"></textarea>
+          <div class="nav-row left"><button class="btn primary" id="btnShowReply">Show plan</button><button class="btn ghost danger" id="btnClearReply">Clear</button></div>
+        </li>
+      </ol>
+      <div id="promptFallback"></div>
     </div>
+
+    <div id="aiOut" class="ai-out"></div>
 
     <p class="disclaimer">This tool gives estimates, not financial, tax or legal advice. Interest rates, tax rules and returns change; check with a SEBI-registered adviser or a CA before acting.</p>
     <div class="nav-row"><button class="btn" data-goto="3">← Back</button><button class="btn" onclick="window.print()">Print</button></div>

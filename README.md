@@ -11,12 +11,11 @@ A single-page retirement planning tool for India. Open it and work through five 
    - charts
    - an Indian tax check (new regime, the ₹12 lakh rebate limit, LTCG)
    - rule-based recommendations
-   - an optional **full plan written by Claude** using your own Anthropic API key
+   - **Claude's full plan**: copy a ready-made prompt, paste it into claude.ai, then paste Claude's reply back. The site shows it as a structured plan: verdict, allocation, cash flow, scenarios, tax, expense check, insurance and checklist.
 
 ## Privacy
 
-- Everything you enter is saved only in your browser (`localStorage`). Nothing is sent anywhere, except the request to Anthropic when you press **Get Claude's plan**.
-- Your API key is saved only if you tick "Remember key on this device".
+- Everything you enter, and Claude's pasted reply, is saved only in your browser (`localStorage`). Nothing is uploaded. No API key is needed or stored.
 - Use **Export** to download a backup file and **Import** to restore it, for example on another device.
 
 ## How the projection works

@@ -2,7 +2,6 @@
 'use strict';
 
 const STORE_KEY = 'rp_state_v1';
-const KEY_STORE = 'rp_api_key';
 
 /* ---------- Asset types ---------- */
 const TYPES = {
@@ -678,6 +677,7 @@ function renderResults() {
   renderYearTable();
   renderMethod(R);
   drawCharts(R);
+  renderReply();
 }
 
 function renderYearTable() {
@@ -760,7 +760,43 @@ function drawCharts(R) {
   });
 }
 
-/* ---------- Claude ---------- */
+/* ---------- Claude (copy prompt → paste reply) ---------- */
+const SYSTEM = 'You are a careful Indian personal-finance planning assistant. You are not a licensed adviser; say so once in the disclaimer field. Base every number on the data provided, state assumptions, and flag rules (tax, interest rates) that may have changed and should be verified. Be direct and practical.';
+
+const REPLY_SCHEMA = `{
+  "verdict": {
+    "status": "safe | at_risk | unsafe",
+    "headline": "one sentence answer",
+    "summary": "2-4 sentences: why, and the single most important thing to change",
+    "lasts_to_age": 0
+  },
+  "key_numbers": [ { "label": "", "value": "e.g. ₹73,200/month", "note": "how it was worked out" } ],
+  "weak_points": [ { "severity": "high | medium | low", "title": "", "detail": "" } ],
+  "allocation": [ { "bucket": "1 Spending | 2 Income | 3 Growth | Keep", "instrument": "", "amount_inr": 0, "expected_return_pct": 0, "purpose": "" } ],
+  "cash_flow_year1": {
+    "year": 0,
+    "items": [ { "label": "", "type": "income | expense | savings | investment", "monthly_inr": 0 } ],
+    "note": ""
+  },
+  "scenarios": [ { "change": "", "result": "e.g. money lasts to age 83" } ],
+  "yearly_rules": [ "" ],
+  "tax": [ { "title": "", "detail": "", "yearly_saving_inr": 0 } ],
+  "expense_review": {
+    "adjustments": [ { "item": "", "current": "", "suggested": "", "reason": "" } ],
+    "missing": [ { "item": "", "suggested_monthly_inr": 0, "reason": "" } ]
+  },
+  "insurance": [ { "type": "", "status": "ok | action", "recommendation": "" } ],
+  "checklist": [ { "when": "e.g. Before Dec 2027", "action": "" } ],
+  "verify_with_professional": [ "" ],
+  "disclaimer": ""
+}`;
+
+function inputsHash() {
+  const src = JSON.stringify({ b: state.basics, c: state.corpus, m: state.expM, y: state.expY, i: state.invM, j: state.invY });
+  let h = 5381; for (let i = 0; i < src.length; i++) h = ((h << 5) + h + src.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
 function buildPrompt() {
   const R = lastR || recommend();
   const P = R.plan, E = R.entered; const t = P.timing; const b = state.basics;
@@ -777,7 +813,9 @@ function buildPrompt() {
       .map((r) => `${r.year} | ${r.age} | ${inr(r.expenses / 12)} | ${inr(r.income / 12)} | ${inr(r.toSip / 12)} | ${inr(r.swp)} | ${inr(r.tax)} | ${inr(r.taxable)} | ${inr(r.investable)} | ${inr(r.real)}`)].join('\n');
   const tips = analyse(P, R).map((x) => `- [${x.level}] ${x.title}: ${x.text}`).join('\n') || '(none)';
   const notes = $('#aiNotes').value.trim();
-  return `Please build me a complete, practical retirement financial plan (India).
+  return `${SYSTEM}
+
+Please build me a complete, practical retirement financial plan (India).
 
 ## About me
 - Age today: ${b.age}; planned retirement: ${b.retMonth} (in ${t.yearsToRet.toFixed(1)} years, at about age ${Math.floor(t.ageAtRet)})
@@ -802,7 +840,7 @@ ${invM}
 ${invY}
 
 ## My calculator's recommended bucket plan
-- Bucket 1 (spending, 2 years of expenses, liquid fund/sweep FD): ${inr(R.buckets.b1)} (now ${inr(R.now.b1)})
+- Bucket 1 (spending, 2 years of expenses): ${inr(R.buckets.b1)} (now ${inr(R.now.b1)})
 - Bucket 2 (income: FDs, RBI bonds, POMIS at ~${pct(R.rate)}): ${inr(R.buckets.b2)} (now ${inr(R.now.b2)})
 - Bucket 3 (growth: index/flexi-cap/BAF): ${inr(R.buckets.b3)} (now ${inr(R.now.b3)})
 ${R.now.epf > 0 ? `- EPF ${inr(R.now.epf)} to be withdrawn into the buckets\n` : ''}${R.keep.length ? `- Kept as is: ${R.keep.map((c) => `${c.name} ${inr(c.amount)}`).join(', ')}\n` : ''}
@@ -818,67 +856,121 @@ ${tbl(E)}
 ${tips}
 
 ## What I want from you
-1. A verdict: is this plan safe for the full timeline? Where are the weak points? Do you agree with the bucket split?
+1. Verdict: is this safe? Judge it to at least age 90, even if my timeline is shorter. Weak points. Do you agree with the bucket split?
 2. Exact allocation per instrument (amounts), keeping taxable income under the limit where sensible.
-3. A monthly cash-flow plan for year 1, and the yearly rules I should follow (expense step-up, SIP, when to start SWP, rebalancing).
-4. Tax optimisation for India (FD interest vs SWP, EPF, RSU, LTCG harvesting, parents' names), with caveats.
-5. Inflation protection and a realistic check of my expense categories (anything missing).
-6. Insurance and emergency-fund checks.
-7. A short action checklist with dates (before retirement, first year, every April).
-Use tables where helpful, show numbers in ₹ lakh/crore, and keep it practical. Note where I should confirm with a CA or SEBI-registered adviser.`;
-}
-const SYSTEM = 'You are a careful Indian personal-finance planning assistant. You are not a licensed adviser; say so once briefly. Base every number on the data provided, show your arithmetic for key figures, state assumptions, and flag rules (tax, interest rates) that may have changed and should be verified. Be direct and practical.';
+3. Year-1 monthly cash flow, and the rules to follow every year (expense step-up, SIP, when to start SWP, rebalancing).
+4. What-if scenarios that change the outcome (costs, returns, part-time income, insurance).
+5. Tax optimisation for India (FD interest vs SWP, EPF, RSU, LTCG harvesting, parents' names), with caveats.
+6. A realistic check of my expense categories and price-rise rates, and anything missing.
+7. Insurance and emergency-fund checks.
+8. An action checklist with dates.
 
-async function askClaude() {
-  const key = $('#apiKey').value.trim();
-  const out = $('#aiOut');
-  if (!key) { out.innerHTML = '<p class="err">Enter your Anthropic API key first (from console.anthropic.com). Or use “Copy prompt” and paste it into claude.ai.</p>'; return; }
-  if ($('#rememberKey').checked) { try { localStorage.setItem(KEY_STORE, key); } catch (_) { /* ignore */ } } else { try { localStorage.removeItem(KEY_STORE); } catch (_) { /* ignore */ } }
-  const btn = $('#btnAsk'); btn.disabled = true; btn.textContent = 'Claude is working…';
-  out.innerHTML = '<p class="hint">Sending your plan to Claude…</p>';
-  let text = '';
-  const render = () => {
-    const html = typeof marked !== 'undefined' ? marked.parse(text) : `<pre>${esc(text)}</pre>`;
-    out.innerHTML = typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(html) : `<pre>${esc(text)}</pre>`;
-  };
+## Reply format (important — a website reads your reply)
+Reply with ONLY one JSON object inside a single \`\`\`json code block. No text before or after it.
+Follow this structure exactly. Amounts ending in "_inr" are plain numbers in rupees (no commas, no ₹). Percentages are plain numbers. Text fields are plain sentences (you may write ₹ lakh / crore inside text). Use [] where nothing applies. Fill every section.
+\`\`\`json
+${REPLY_SCHEMA}
+\`\`\``;
+}
+
+/* ---------- Parse and render Claude's reply ---------- */
+function parseReply(text) {
+  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  let src = fence ? fence[1] : text;
+  const a = src.indexOf('{'), z = src.lastIndexOf('}');
+  if (a < 0 || z <= a) return null;
+  src = src.slice(a, z + 1)
+    .replace(/[“”]/g, '"')          // smart quotes from copy/paste
+    .replace(/,\s*([}\]])/g, '$1');            // trailing commas
   try {
-    const resp = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        'x-api-key': key,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
-      },
-      body: JSON.stringify({ model: $('#model').value, max_tokens: 8000, system: SYSTEM, stream: true, messages: [{ role: 'user', content: buildPrompt() }] }),
-    });
-    if (!resp.ok) {
-      let msg = `${resp.status} ${resp.statusText}`;
-      try { const j = await resp.json(); msg = j.error?.message || msg; } catch (_) { /* ignore */ }
-      throw new Error(msg);
-    }
-    const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = ''; let lastPaint = 0;
-    for (;;) {
-      const { done, value } = await reader.read(); if (done) break;
-      buf += dec.decode(value, { stream: true });
-      let idx;
-      while ((idx = buf.indexOf('\n\n')) >= 0) {
-        const chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
-        const dataLine = chunk.split('\n').find((l) => l.startsWith('data:'));
-        if (!dataLine) continue;
-        let ev; try { ev = JSON.parse(dataLine.slice(5)); } catch (_) { continue; }
-        if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') text += ev.delta.text;
-        if (ev.type === 'error') throw new Error(ev.error?.message || 'Stream error');
-      }
-      if (Date.now() - lastPaint > 300) { render(); lastPaint = Date.now(); }
-    }
-    render();
-    if (!text) out.innerHTML = '<p class="err">Claude returned no text. Try again or pick another model.</p>';
-  } catch (err) {
-    out.innerHTML = `<p class="err">Could not get a reply: ${esc(err.message)}</p><p class="hint">Check the key and model, or use “Copy prompt” and paste it into claude.ai.</p>`;
-  } finally {
-    btn.disabled = false; btn.textContent = "Get Claude's plan";
+    const o = JSON.parse(src);
+    return o && typeof o === 'object' && (o.verdict || o.allocation) ? o : null;
+  } catch (_) { return null; }
+}
+const arr = (x) => (Array.isArray(x) ? x : []);
+const txt = (x) => esc(x == null ? '' : String(x));
+const money = (x) => (Number.isFinite(+x) && x !== '' && x !== null ? inr(+x) : txt(x));
+
+function renderReply() {
+  const out = $('#aiOut');
+  const c = state.claude;
+  if (!c || !c.reply) { out.innerHTML = ''; return; }
+  const when = c.savedAt ? new Date(c.savedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+  const stale = c.hash && c.hash !== inputsHash()
+    ? '<div class="stale">Your inputs have changed since this plan was made. Copy the prompt again for an up-to-date plan.</div>' : '';
+  const o = parseReply(c.reply);
+  if (!o) {
+    const html = typeof marked !== 'undefined' ? marked.parse(c.reply) : `<pre>${esc(c.reply)}</pre>`;
+    out.innerHTML = `<article class="ai-plan">${stale}<header><h3>Claude's plan</h3><span class="meta">${when}</span></header>
+      <p class="err">This reply isn't in the structured format, so it's shown as plain text. In claude.ai, ask: “Reply again using only the JSON format from my prompt”, then paste the new reply.</p>
+      <div class="ai-md">${typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(html) : `<pre>${esc(c.reply)}</pre>`}</div></article>`;
+    return;
   }
+  const v = o.verdict || {};
+  const st = { safe: ['', 'Safe'], at_risk: ['warn', 'At risk'], unsafe: ['bad', 'Not safe'] }[v.status] || ['warn', v.status || 'Verdict'];
+  const sec = (title, body) => (body ? `<section><h4>${title}</h4>${body}</section>` : '');
+  const table = (head, rows) => (rows.length ? `<div class="table-wrap"><table class="plan-table"><thead><tr>${head.map((h, i) => `<th class="${i ? '' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>` : '');
+
+  const kn = arr(o.key_numbers);
+  const keyHtml = kn.length ? `<div class="kpis">${kn.map((k) => `<div class="kpi"><div class="k">${txt(k.label)}</div><div class="v">${txt(k.value)}</div><div class="s">${txt(k.note)}</div></div>`).join('')}</div>` : '';
+
+  const weak = arr(o.weak_points);
+  const weakHtml = weak.length ? `<ul class="tips">${weak.map((w) => { const s = (w.severity || '').toLowerCase(); return `<li class="${s === 'high' ? 'bad' : s === 'medium' ? 'warn' : ''}"><b><span class="sev ${esc(s)}">${txt(s)}</span>${txt(w.title)}</b>${txt(w.detail)}</li>`; }).join('')}</ul>` : '';
+
+  const alloc = arr(o.allocation);
+  const allocTotal = alloc.reduce((s, a) => s + (+a.amount_inr || 0), 0);
+  const allocHtml = table(['Bucket', 'Instrument', 'Amount', 'Return', 'Purpose'],
+    alloc.map((a) => `<tr><td><b>${txt(a.bucket)}</b></td><td class="left">${txt(a.instrument)}</td><td><b>${money(a.amount_inr)}</b><span class="sub">${+a.amount_inr ? short(+a.amount_inr) : ''}</span></td><td>${a.expected_return_pct != null && a.expected_return_pct !== '' ? `${txt(a.expected_return_pct)}%` : '—'}</td><td class="left">${txt(a.purpose)}</td></tr>`)
+      .concat(alloc.length ? [`<tr class="total"><td>Total</td><td></td><td>${inr(allocTotal)}<span class="sub">${short(allocTotal)}</span></td><td></td><td></td></tr>`] : []));
+
+  const cf = o.cash_flow_year1 || {};
+  const cfItems = arr(cf.items);
+  const sign = (tp) => (/income/i.test(tp) ? 1 : -1);
+  const net = cfItems.reduce((s, i) => s + sign(i.type) * (+i.monthly_inr || 0), 0);
+  const cfHtml = cfItems.length ? table(['', 'Per month'],
+    cfItems.map((i) => `<tr class="${sign(i.type) > 0 ? 'in' : 'out'}"><td>${txt(i.label)}<span class="sub">${txt(i.type)}</span></td><td>${money(i.monthly_inr)}</td></tr>`)
+      .concat([`<tr class="total"><td>${net >= 0 ? 'Left over' : 'Shortfall'}</td><td class="${net >= 0 ? '' : 'down'}">${inr(Math.abs(net))}</td></tr>`])) + (cf.note ? `<p class="hint">${txt(cf.note)}</p>` : '') : '';
+
+  const scen = arr(o.scenarios);
+  const scenHtml = table(['If…', 'Then'], scen.map((x) => `<tr><td>${txt(x.change)}</td><td class="left"><b>${txt(x.result)}</b></td></tr>`));
+
+  const rules = arr(o.yearly_rules).filter(Boolean);
+  const rulesHtml = rules.length ? `<ol class="plain">${rules.map((r) => `<li>${txt(r)}</li>`).join('')}</ol>` : '';
+
+  const tax = arr(o.tax);
+  const taxHtml = table(['Idea', 'Details', 'Saves / year'], tax.map((x) => `<tr><td><b>${txt(x.title)}</b></td><td class="left">${txt(x.detail)}</td><td>${+x.yearly_saving_inr ? inr(+x.yearly_saving_inr) : '—'}</td></tr>`));
+
+  const er = o.expense_review || {};
+  const adjHtml = table(['Item', 'Now', 'Suggested', 'Why'], arr(er.adjustments).map((x) => `<tr><td>${txt(x.item)}</td><td>${txt(x.current)}</td><td><b>${txt(x.suggested)}</b></td><td class="left">${txt(x.reason)}</td></tr>`));
+  const missHtml = table(['Missing item', 'Add per month', 'Why'], arr(er.missing).map((x) => `<tr><td>${txt(x.item)}</td><td>${money(x.suggested_monthly_inr)}</td><td class="left">${txt(x.reason)}</td></tr>`));
+
+  const ins = arr(o.insurance);
+  const insHtml = table(['Cover', 'Status', 'What to do'], ins.map((x) => { const ok = /ok/i.test(x.status || ''); return `<tr><td><b>${txt(x.type)}</b></td><td><span class="badge ${ok ? '' : 'warn'}">${ok ? 'OK' : 'Action'}</span></td><td class="left">${txt(x.recommendation)}</td></tr>`; }));
+
+  const ck = arr(o.checklist);
+  const ckHtml = table(['When', 'Do'], ck.map((x) => `<tr><td><b>${txt(x.when)}</b></td><td class="left">${txt(x.action)}</td></tr>`));
+
+  const ver = arr(o.verify_with_professional).filter(Boolean);
+  const verHtml = ver.length ? `<ul class="plain">${ver.map((r) => `<li>${txt(r)}</li>`).join('')}</ul>` : '';
+
+  out.innerHTML = `<article class="ai-plan">${stale}
+    <header><h3>Claude's plan</h3><span class="meta">${when ? `Pasted ${when}` : ''}</span></header>
+    <p><span class="badge ${st[0]}">${txt(st[1])}</span> ${v.lasts_to_age ? `<span class="meta">Money lasts to about age ${txt(v.lasts_to_age)}</span>` : ''}</p>
+    <p class="headline"><b>${txt(v.headline)}</b></p>
+    <p>${txt(v.summary)}</p>
+    ${keyHtml}
+    ${sec('Weak points', weakHtml)}
+    ${sec('Where to put your money', allocHtml)}
+    ${sec(`Monthly cash flow${cf.year ? ` in ${txt(cf.year)}` : ''}`, cfHtml)}
+    ${sec('What changes the outcome', scenHtml)}
+    ${sec('Rules for every year', rulesHtml)}
+    ${sec('Tax', taxHtml)}
+    ${sec('Expense check', adjHtml + missHtml)}
+    ${sec('Insurance & emergency fund', insHtml)}
+    ${sec('Action checklist', ckHtml)}
+    ${sec('Confirm with a CA / adviser', verHtml)}
+    ${o.disclaimer ? `<p class="disclaimer">${txt(o.disclaimer)}</p>` : ''}
+  </article>`;
 }
 
 /* ---------- Steps, import/export ---------- */
@@ -910,14 +1002,32 @@ function bindChrome() {
     if (!confirm('Clear everything you entered and load sample values?')) return;
     state = defaultState(); save(); init(); toast('Reset to sample values');
   });
-  $('#btnAsk').addEventListener('click', askClaude);
   document.querySelectorAll('input[name="yearView"]').forEach((r) => r.addEventListener('change', renderYearTable));
   $('#btnCopyPrompt').addEventListener('click', async () => {
-    const p = `${SYSTEM}\n\n${buildPrompt()}`;
-    try { await navigator.clipboard.writeText(p); toast('Prompt copied — paste it into claude.ai'); }
-    catch (_) { $('#aiOut').innerHTML = `<textarea rows="12" readonly>${esc(p)}</textarea>`; }
+    const p = buildPrompt();
+    state.claude = { ...(state.claude || {}), copiedHash: inputsHash() }; save();
+    $('#promptFallback').innerHTML = '';
+    try { await navigator.clipboard.writeText(p); toast('Prompt copied. Paste it into a new chat on claude.ai'); }
+    catch (_) {
+      $('#promptFallback').innerHTML = `<p class="hint">Your browser blocked copying. Select all the text below and copy it:</p><textarea rows="10" readonly>${esc(p)}</textarea>`;
+      $('#promptFallback textarea').select();
+    }
   });
-  try { const k = localStorage.getItem(KEY_STORE); if (k) { $('#apiKey').value = k; $('#rememberKey').checked = true; } } catch (_) { /* ignore */ }
+  $('#btnShowReply').addEventListener('click', () => {
+    const reply = $('#aiReply').value.trim();
+    if (!reply) { toast('Paste Claude\'s reply first'); return; }
+    state.claude = { reply, savedAt: new Date().toISOString(), hash: state.claude?.copiedHash || inputsHash() };
+    save(); renderReply();
+    if (!parseReply(reply)) toast('Shown as plain text — see the note');
+    else { toast('Plan ready'); $('#aiReply').value = ''; }
+    $('#aiOut').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('#btnClearReply').addEventListener('click', () => {
+    if (!state.claude?.reply && !$('#aiReply').value) return;
+    if (!confirm('Remove Claude\'s plan from this page?')) return;
+    state.claude = null; $('#aiReply').value = ''; save(); renderReply();
+  });
+  try { localStorage.removeItem('rp_api_key'); } catch (_) { /* old versions stored an API key */ }
 }
 function init() {
   for (const f of BASIC_FIELDS) { const el = document.getElementById(f); if (el) el.value = state.basics[f]; }
@@ -932,4 +1042,4 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // expose for tests
-window.__rp = { project, analyse, recommend, computeTax, defaultState, get state() { return state; }, set state(s) { state = s; } };
+window.__rp = { project, analyse, recommend, computeTax, parseReply, buildPrompt, defaultState, get state() { return state; }, set state(s) { state = s; } };
