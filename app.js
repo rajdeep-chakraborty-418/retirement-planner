@@ -661,12 +661,13 @@ const REPLY_SCHEMA = `{
   },
   "insurance": [ { "type": "", "status": "ok | action", "recommendation": "" } ],
   "checklist": [ { "when": "e.g. Before Dec 2027", "action": "" } ],
+  "extra_sections": [ { "title": "", "text": "", "table": { "headers": [ "" ], "rows": [ [ "" ] ] } } ],
   "verify_with_professional": [ "" ],
   "disclaimer": ""
 }`;
 
 function inputsHash() {
-  const src = JSON.stringify({ b: state.basics, c: state.corpus, m: state.expM, y: state.expY, i: state.invM, j: state.invY, s: state.strategy });
+  const src = JSON.stringify({ b: state.basics, c: state.corpus, m: state.expM, y: state.expY, i: state.invM, j: state.invY, s: state.strategy, p: state.planStyle || '' });
   let h = 5381; for (let i = 0; i < src.length; i++) h = ((h << 5) + h + src.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
 }
@@ -742,9 +743,13 @@ ${tips}
 7. Insurance and emergency-fund checks.
 8. An action checklist with dates.
 
-## Reply format (important — a website reads your reply)
+${(state.planStyle || '').trim() ? `## How I want the plan to look (apply this inside the JSON format below)
+${state.planStyle.trim()}
+Apply these wishes to the wording, level of detail, language and emphasis of every field. If I ask for something that has no field of its own (an extra table, a comparison, a timeline), add it to "extra_sections"; use "table" only when a table helps, otherwise leave headers and rows empty.
+
+` : ''}## Reply format (important — a website reads your reply)
 Reply with ONLY one JSON object inside a single \`\`\`json code block. No text before or after it.
-Follow this structure exactly. Amounts ending in "_inr" are plain numbers in rupees (no commas, no ₹). Percentages are plain numbers. Text fields are plain sentences (you may write ₹ lakh / crore inside text). Use [] where nothing applies. Fill every section.
+Follow this structure exactly. Amounts ending in "_inr" are plain numbers in rupees (no commas, no ₹). Percentages are plain numbers. Text fields are plain sentences (you may write ₹ lakh / crore inside text). Use [] where nothing applies. Fill every section except "extra_sections", which is only for anything extra I asked for (otherwise []).
 \`\`\`json
 ${REPLY_SCHEMA}
 \`\`\``;
@@ -868,6 +873,13 @@ function renderReply() {
   const ck = arr(o.checklist);
   const ckHtml = table(['When', 'Do'], ck.map((x) => `<tr><td><b>${txt(x.when)}</b></td><td class="left">${txt(x.action)}</td></tr>`));
 
+  const extra = arr(o.extra_sections).filter((x) => x && (x.title || x.text || arr(x.table?.rows).length));
+  const extraHtml = extra.map((x) => {
+    const heads = arr(x.table?.headers).filter((h) => h !== '');
+    const rows = arr(x.table?.rows).filter((r) => Array.isArray(r) && r.some((c) => c !== '' && c != null));
+    const tbl = heads.length && rows.length ? table(heads.map(txt), rows.map((r) => `<tr>${r.map((c) => `<td class="left">${txt(c)}</td>`).join('')}</tr>`)) : '';
+    return sec(txt(x.title || 'More'), `${x.text ? `<p>${txt(x.text)}</p>` : ''}${tbl}`);
+  }).join('');
   const ver = arr(o.verify_with_professional).filter(Boolean);
   const verHtml = ver.length ? `<ul class="plain">${ver.map((r) => `<li>${txt(r)}</li>`).join('')}</ul>` : '';
 
@@ -886,6 +898,7 @@ function renderReply() {
     ${sec('Expense check', adjHtml + missHtml)}
     ${sec('Insurance & emergency fund', insHtml)}
     ${sec('Action checklist', ckHtml)}
+    ${extraHtml}
     ${sec('Confirm with a CA / adviser', verHtml)}
     ${o.disclaimer ? `<p class="disclaimer">${txt(o.disclaimer)}</p>` : ''}
   </article>`;
@@ -971,6 +984,7 @@ function bindChrome() {
   });
   document.querySelectorAll('input[name="yearView"]').forEach((r) => r.addEventListener('change', renderYearTable));
   $('#calcFold').addEventListener('toggle', () => { if ($('#calcFold').open && lastR) drawCharts(lastR); });
+  $('#planStyle').addEventListener('input', (ev) => { state.planStyle = ev.target.value; save(); });
   $('#btnCopyPrompt').addEventListener('click', async () => {
     const p = buildPrompt();
     state.claude = { ...(state.claude || {}), copiedHash: inputsHash() }; save();
@@ -1003,6 +1017,7 @@ function init() {
   renderCorpus(); renderExp('expM'); renderExp('expY');
   const active = document.querySelector('.step.active')?.dataset.step || '0';
   renderStrategy();
+  $('#planStyle').value = state.planStyle || '';
   if (active === '5') renderResults();
 }
 
