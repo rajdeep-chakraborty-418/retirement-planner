@@ -529,154 +529,11 @@ let lastR = null;
 const pct = (x) => `${(x * 100).toFixed(1)}%`;
 
 function renderResults() {
+  // The calculator still runs: its numbers feed the prompt and the folded projections.
   const R = recommend(); lastR = R;
-  const P = R.plan, E = R.entered, b = state.basics, t = P.timing;
-  const p0 = P.rows[0], pl = P.rows[P.rows.length - 1];
-  const limit = R.limit;
-  const endAge = pl.age + 1;
-  const swpRow = P.rows.find((r) => r.swp > 1);
-  const ok = P.depleted === null;
-  const lvl = !ok ? 'bad' : (p0.tax > 100 || p0.toSip < p0.invPlanned - 1 ? 'warn' : 'good');
-
-  // Verdict
-  const k = (label, value, sub, cls = '') => `<div class="kpi ${cls}"><div class="k">${label}</div><div class="v">${value}</div><div class="s">${sub}</div></div>`;
-  const headline = ok
-    ? `Yes, your money lasts all ${t.years} years with this plan (to age ${endAge}).`
-    : `Not yet: money runs short in ${P.rows[P.depleted].year}, at age ${P.rows[P.depleted].age}.`;
-  const story = `Keep <b>${short(R.buckets.b2)}</b> in FDs/bonds for about <b>${inr(p0.income / 12)}/month</b> of income, `
-    + `<b>${short(R.buckets.b1)}</b> as 2 years of spending money, and <b>${short(R.buckets.b3)}</b> in growth funds. `
-    + (swpRow ? `Expenses overtake FD interest in <b>${swpRow.year}</b> (age ${swpRow.age}); from then the growth funds top up your income.` : 'FD interest covers expenses for the whole timeline.');
-  $('#verdict').className = `verdict ${lvl === 'good' ? '' : lvl}`;
-  $('#verdict').innerHTML = `<p class="headline">${headline}</p><p>${story}</p><div class="kpis">${[
-    k(`Income, ${p0.year}`, `${inr(p0.income / 12)}/mo`, 'from FDs/bonds', 'good'),
-    k(`Expenses, ${p0.year}`, `${inr(p0.expenses / 12)}/mo`, `incl. yearly costs ÷ 12`),
-    k('Left to invest', `${inr(p0.toSip / 12)}/mo`, p0.invPlanned > 0 ? `planned ${inr(p0.invPlanned / 12)}/mo` : 'no SIP planned', p0.toSip + 1 >= p0.invPlanned ? 'good' : 'warn'),
-    k(`Tax, ${p0.year}`, inr(p0.tax), `taxable income ${short(p0.taxable)}`, p0.tax > 100 ? 'warn' : 'good'),
-    k(`Corpus in ${pl.year + 1}`, short(pl.investable), `${short(pl.real)} in today's money`, ok ? 'good' : 'bad'),
-  ].join('')}</div>`;
-
-  // 1. Allocation
-  const ch = (rec, now) => { const d = rec - now; if (Math.abs(d) < 1000) return '<span>no change</span>'; return d > 0 ? `<span class="up">+${short(d)}</span>` : `<span class="down">−${short(-d)}</span>`; };
-  const bRows = [
-    ['1 · Spending money', 'Sweep-in FD, liquid or arbitrage fund', `2 years of expenses. Pays monthly bills and emergencies; refilled every year or two.`, R.buckets.b1, R.now.b1],
-    ['2 · Income', 'Bank FDs (quarterly payout), RBI Floating Rate Bonds, Post Office MIS', `Earns about ${inr(R.buckets.b2 * R.rate / 12)}/month at ${pct(R.rate)}. ${R.capped === 'tax' ? `Sized to keep interest under the ${short(limit)} tax-free limit.` : 'Sized to cover year-1 expenses and SIP.'}`, R.buckets.b2, R.now.b2],
-    ['3 · Growth', 'Nifty 50 index / flexi-cap + balanced advantage funds', `Beats inflation; ${swpRow ? `pays your top-up (SWP) from ${swpRow.year}` : 'your long-term reserve'}. Your SIP goes here.`, R.buckets.b3, R.now.b3],
-  ];
-  let html = `<thead><tr><th>Bucket</th><th class="left">Where</th><th>Recommended</th><th>You have</th><th>Change</th></tr></thead><tbody>`;
-  for (const [name, where, why, rec, now] of bRows) html += `<tr><td><b>${name}</b><span class="sub">${esc(why)}</span></td><td class="left">${esc(where)}</td><td><b>${short(rec)}</b></td><td>${short(now)}</td><td>${ch(rec, now)}</td></tr>`;
-  if (R.now.epf > 0) html += `<tr><td><b>EPF / PF</b><span class="sub">Withdraw after leaving your job; already counted in the buckets above.</span></td><td class="left">Withdraw</td><td>₹0</td><td>${short(R.now.epf)}</td><td>${ch(0, R.now.epf)}</td></tr>`;
-  if (R.keep.length) {
-    html += `<tr class="group"><td colspan="5">Keep as they are</td></tr>`;
-    for (const c of R.keep) html += `<tr><td>${esc(c.name)}<span class="sub">${esc(TYPES[c.type].label)}</span></td><td class="left">—</td><td>${short(num(c.amount))}</td><td>${short(num(c.amount))}</td><td>no change</td></tr>`;
-  }
-  const totalRec = R.buckets.movable + R.keep.reduce((s, c) => s + num(c.amount), 0);
-  html += `<tr class="total"><td>Total</td><td></td><td>${short(totalRec)}</td><td>${short(totalRec)}</td><td></td></tr></tbody>`;
-  $('#tblAlloc').innerHTML = html;
-  $('#allocHint').textContent = 'Three buckets: spend from bucket 1, refill it from bucket 2\'s interest, and let bucket 3 grow to beat inflation.';
-  const notes = [];
-  if (R.now.conc > 0) notes.push(`Sell your RSU / individual stocks (${short(R.now.conc)}) and move the money into bucket 3, ideally while you're still salaried.`);
-  if (R.now.epf > 0) notes.push(`Withdraw EPF (${short(R.now.epf)}) about 2 months after leaving. It's tax-free with 5+ years of continuous service; interest earned after you leave is taxable.`);
-  notes.push(`On FD booking day: <b>FD amount = ${inr(limit * 0.96)} ÷ that day's rate</b> (${short(limit * 0.96 / R.rate)} at ${pct(R.rate)}). Split across 2–3 banks with different maturities; keep ≤ ₹5 lakh in any one small finance bank.`);
-  if (R.buckets.b3 > R.now.b3 + 100000) notes.push(`Move the extra ${short(R.buckets.b3 - R.now.b3)} into equity through an STP from a liquid fund over 6–12 months, not in one go.`);
-  $('#allocNotes').innerHTML = notes.map((n) => `<li>${n}</li>`).join('');
-
-  // 2. Cash flow
-  $('#cashYear').textContent = `in ${p0.year}`;
-  const topItems = state.expM.filter((x) => x.on && num(x.amount) > 0).sort((a, c) => num(c.amount) - num(a.amount)).slice(0, 3).map((x) => x.name.toLowerCase()).join(', ');
-  const yItems = state.expY.filter((x) => x.on && num(x.amount) > 0).sort((a, c) => num(c.amount) - num(a.amount)).slice(0, 3).map((x) => x.name.toLowerCase()).join(', ');
-  let cf = `<tbody><tr class="in"><td><b>Interest from bucket 2</b><span class="sub">Paid into your bank account</span></td><td><b>${inr(p0.income / 12)}</b></td></tr>`;
-  cf += `<tr class="out"><td>Monthly expenses<span class="sub">${esc(topItems || '—')}…</span></td><td>${inr(p0.expMonthly / 12)}</td></tr>`;
-  if (p0.expYearly > 0) cf += `<tr class="out"><td>Set aside for yearly costs<span class="sub">${esc(yItems)}… (move to a separate pot)</span></td><td>${inr(p0.expYearly / 12)}</td></tr>`;
-  if (p0.tax > 100) cf += `<tr class="out"><td>Tax set aside</td><td>${inr(p0.tax / 12)}</td></tr>`;
-  if (p0.invPlanned > 0) cf += `<tr class="out"><td>Planned SIP / investments<span class="sub">${p0.invFunded + 1 < p0.invPlanned ? `only ${inr(p0.invFunded / 12)} of ${inr(p0.invPlanned / 12)} can be paid` : 'paid in full'}</span></td><td>${inr(p0.invFunded / 12)}</td></tr>`;
-  const left = p0.surplus / 12, shortM = p0.swp / 12;
-  cf += shortM > 1
-    ? `<tr class="total"><td>Shortfall, taken from bucket 1</td><td class="down">${inr(shortM)}</td></tr>`
-    : `<tr class="total"><td>Left over → reinvested</td><td>${inr(left)}</td></tr>`;
-  $('#tblCash').innerHTML = cf + '</tbody>';
-  const tm = state.expM.filter((x) => x.on).reduce((s, x) => s + num(x.amount), 0) + state.expY.filter((x) => x.on).reduce((s, x) => s + num(x.amount), 0) / 12;
-  $('#cashHint').innerHTML = b.priceBasis === 'retirement' || t.yearsToRet < 0.05
-    ? `Expenses are used exactly as you entered them (${inr(tm)}/month) and rise with prices from the second year.`
-    : `You entered expenses in today's prices (${inr(tm)}/month). By ${p0.year} the same lifestyle costs ${inr(p0.expenses / 12)}/month. If you entered retirement-year amounts, change “My expense amounts are in” on step 1.`;
-
-  // 3. Compare
-  const last = (res) => res.rows[res.rows.length - 1];
-  const totalTax = (res) => res.rows.reduce((s, r) => s + r.tax, 0);
-  const swpStart = (res) => res.rows.find((r) => r.swp > 1);
-  const lasts = (res) => (res.depleted === null ? `All ${res.rows.length} yrs` : `Short in ${res.rows[res.depleted].year}`);
-  const cmp = [
-    ['Money lasts', lasts(E), lasts(P), E.depleted === null ? Infinity : E.depleted, P.depleted === null ? Infinity : P.depleted, 1],
-    [`Income from FDs/bonds, ${p0.year}`, `${inr(E.rows[0].income / 12)}/mo`, `${inr(p0.income / 12)}/mo`, null, null, 0],
-    [`Left to invest, ${p0.year}`, `${inr(E.rows[0].toSip / 12)}/mo`, `${inr(p0.toSip / 12)}/mo`, null, null, 0],
-    [`Tax, ${p0.year}`, inr(E.rows[0].tax), inr(p0.tax), E.rows[0].tax, p0.tax, -1],
-    [`Total tax over ${t.years} years`, short(totalTax(E)), short(totalTax(P)), totalTax(E), totalTax(P), -1],
-    ['Withdrawals (SWP) start', swpStart(E) ? `${swpStart(E).year}` : 'Never', swpStart(P) ? `${swpStart(P).year}` : 'Never', null, null, 0],
-    [`Corpus at the end (today's money)`, short(last(E).real), short(last(P).real), last(E).real, last(P).real, 1],
-  ];
-  $('#tblCompare').innerHTML = `<thead><tr><th></th><th>As entered</th><th>This plan</th></tr></thead><tbody>${cmp.map(([l, a, c, va, vb, dir]) => {
-    let cls = '';
-    if (dir !== 0 && va !== null && Math.abs(vb - va) > Math.max(1000, Math.abs(va) * 0.01)) cls = (dir > 0 ? vb > va : vb < va) ? 'better' : 'worse';
-    return `<tr><td>${l}</td><td>${a}</td><td class="${cls}">${c}</td></tr>`;
-  }).join('')}</tbody>`;
-
-  // 4. Milestones
-  const ms = [];
-  const ageY = (age) => P.rows.find((r) => r.age >= age);
-  ms.push([p0.year, '', `Retire and set up the 3 buckets`, `${short(R.buckets.b1)} spending · ${short(R.buckets.b2)} income · ${short(R.buckets.b3)} growth`]);
-  const under = P.rows.find((r) => r.invPlanned > 0 && r.invFunded < r.invPlanned - 1);
-  if (under) ms.push([under.year, 'warn', `SIP starts shrinking (age ${under.age})`, `Income left after expenses: ${inr(under.invFunded / 12)}/month vs ${inr(under.invPlanned / 12)} planned.`]);
-  const noSip = P.rows.find((r) => r.toSip < 1 && r.invPlanned > 0);
-  if (noSip) ms.push([noSip.year, 'warn', `SIP stops (age ${noSip.age})`, 'All interest now goes to expenses.']);
-  if (swpRow) ms.push([swpRow.year, 'warn', `Start SWP from growth funds (age ${swpRow.age})`, `About ${inr(swpRow.swp / 12)}/month at first. Keep each year's SWP under ~${b.swr}% of the fund's value.`]);
-  const taxRow = P.rows.find((r) => r.tax > 100);
-  if (taxRow) ms.push([taxRow.year, 'warn', `Tax starts (age ${taxRow.age})`, `About ${inr(taxRow.tax)} that year as fund gains add to FD interest.`]);
-  const a50 = ageY(50); if (a50 && a50.y > 0) ms.push([a50.year, '', 'Age 50: start de-risking', 'Move ~5% of equity a year into safer funds.']);
-  const a58 = ageY(58); if (a58 && a58.y > 0) ms.push([a58.year, '', 'Age 58: EPS pension', 'If you had 10+ years of service, claim the EPS pension.']);
-  const a60 = ageY(60); if (a60 && a60.y > 0) ms.push([a60.year, '', 'Age 60: senior-citizen options', 'NPS unlocks; Senior Citizen Savings Scheme and higher senior FD rates become available.']);
-  if (!ok) ms.push([P.rows[P.depleted].year, 'bad', `Money runs short (age ${P.rows[P.depleted].age})`, 'Change the plan before this point.']);
-  else ms.push([pl.year + 1, '', `Plan ends (age ${endAge})`, `${short(pl.investable)} left, ${short(pl.real)} in today's money.`]);
-  ms.sort((a, c) => a[0] - c[0]);
-  $('#milestones').innerHTML = ms.map(([yr, cls, what, sub]) => `<li class="${cls}"><span class="when">${yr} · ${esc(what)}</span><div class="what">${esc(sub)}</div></li>`).join('');
-
-  // 5. Actions
-  const hasHealth = [...state.expY, ...state.expM].some((x) => x.on && num(x.amount) > 0 && /health|mediclaim/i.test(x.name));
-  const sec = (title, items) => `<section><h4>${title}</h4><ul>${items.filter(Boolean).map((i) => `<li>${i}</li>`).join('')}</ul></section>`;
-  $('#actions').innerHTML = [
-    sec('Before you retire', [
-      hasHealth ? 'Make sure family health insurance stays active after you leave the job.' : '<b>Buy family health insurance</b> (₹15–25 lakh + super top-up).',
-      'Buy a term life plan while you still have salary slips, if anyone depends on you.',
-      R.now.conc > 0 && `Sell RSU / single stocks (${short(R.now.conc)}) while salaried, then diversify.`,
-      R.now.epf > 0 && 'Check you have 5+ years of continuous EPF service (withdrawal is then tax-free).',
-      'Have the corpus actually in hand before resigning, plus 6 months of expenses in cash.',
-    ]),
-    sec('When you retire', [
-      `Book FDs/bonds worth about ${short(R.buckets.b2)}, quarterly payout, staggered maturities.`,
-      `Keep ${short(R.buckets.b1)} in a sweep-in FD / liquid fund.`,
-      `Move ${short(R.buckets.b3)} into growth funds via STP over 6–12 months.`,
-      R.now.epf > 0 && 'Withdraw EPF after 2 months; keep the EPS scheme certificate.',
-    ]),
-    sec('Every month', [
-      `FD interest (~${inr(p0.income / 12)}) lands in your account.`,
-      p0.expYearly > 0 ? `Spend up to ${inr(p0.expMonthly / 12)}; move ${inr(p0.expYearly / 12)} to the yearly-costs pot.` : `Spend up to ${inr(p0.expMonthly / 12)}.`,
-      p0.invFunded > 0 ? `Invest ${inr(p0.invFunded / 12)} into bucket 3 (SIP).` : null,
-    ]),
-    sec('Every April', [
-      `Raise the expense budget by ~${b.infGeneral}% (medical ~${b.infMedical}%).`,
-      `Check total taxable income stays under ${short(limit)}; resize FDs if rates changed.`,
-      'Refill bucket 1 to 2 years of expenses from bucket 2 interest or bucket 3 (not during a crash).',
-      `Keep SWP under ~${b.swr}% of the growth bucket's value.`,
-    ]),
-  ].join('');
-
-  // 6. Watch-outs
-  const tips = analyse(P, R);
-  $('#tips').innerHTML = tips.length
-    ? tips.map((x) => `<li class="${x.level}"><b>${esc(x.title)}</b>${esc(x.text)}</li>`).join('')
-    : '<li><b>No major issues found</b>Re-check once a year with actual numbers.</li>';
-
   renderYearTable();
   renderMethod(R);
-  drawCharts(R);
+  if ($('#calcFold').open) drawCharts(R);
   renderReply();
 }
 
@@ -728,8 +585,8 @@ function drawCharts(R) {
   charts.corpus = new Chart($('#chCorpus'), {
     type: 'line',
     data: { labels, datasets: [
-      { label: 'This plan', data: rows.map((r) => r.investable), borderColor: C.teal, backgroundColor: C.teal + '22', fill: true, tension: .2, pointRadius: 0 },
-      { label: "This plan, today's money", data: rows.map((r) => r.real), borderColor: C.blue, borderDash: [5, 4], tension: .2, pointRadius: 0 },
+      { label: 'Suggested split', data: rows.map((r) => r.investable), borderColor: C.teal, backgroundColor: C.teal + '22', fill: true, tension: .2, pointRadius: 0 },
+      { label: "Suggested split, today's money", data: rows.map((r) => r.real), borderColor: C.blue, borderDash: [5, 4], tension: .2, pointRadius: 0 },
       { label: 'As entered', data: R.entered.rows.map((r) => r.investable), borderColor: C.gray, tension: .2, pointRadius: 0 },
     ] },
     options: { maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { ticks: money } }, plugins: { tooltip: tt } },
@@ -894,7 +751,11 @@ const money = (x) => (Number.isFinite(+x) && x !== '' && x !== null ? inr(+x) : 
 function renderReply() {
   const out = $('#aiOut');
   const c = state.claude;
-  if (!c || !c.reply) { out.innerHTML = ''; return; }
+  $('#claudeCardTitle').textContent = c && c.reply ? 'Update your plan from Claude' : 'Get your plan from Claude';
+  if (!c || !c.reply) {
+    out.innerHTML = '<div class="ai-empty"><b>Your plan will appear here.</b> Follow the 3 steps below: copy the prompt, ask Claude on claude.ai, and paste the reply back.</div>';
+    return;
+  }
   const when = c.savedAt ? new Date(c.savedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '';
   const stale = c.hash && c.hash !== inputsHash()
     ? '<div class="stale">Your inputs have changed since this plan was made. Copy the prompt again for an up-to-date plan.</div>' : '';
@@ -1003,6 +864,7 @@ function bindChrome() {
     state = defaultState(); save(); init(); toast('Reset to sample values');
   });
   document.querySelectorAll('input[name="yearView"]').forEach((r) => r.addEventListener('change', renderYearTable));
+  $('#calcFold').addEventListener('toggle', () => { if ($('#calcFold').open && lastR) drawCharts(lastR); });
   $('#btnCopyPrompt').addEventListener('click', async () => {
     const p = buildPrompt();
     state.claude = { ...(state.claude || {}), copiedHash: inputsHash() }; save();

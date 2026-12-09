@@ -154,67 +154,12 @@
   <!-- STEP 5 -->
   <section class="panel hidden" data-panel="4">
     <h2>Your plan</h2>
-    <div class="verdict" id="verdict"></div>
-
-    <div class="card">
-      <h3><span class="num">1</span>Where to put your money</h3>
-      <p class="hint" id="allocHint"></p>
-      <div class="table-wrap"><table class="plan-table" id="tblAlloc"></table></div>
-      <ul class="notes" id="allocNotes"></ul>
-    </div>
-
-    <div class="card">
-      <h3><span class="num">2</span>Your monthly cash flow <span id="cashYear"></span></h3>
-      <div class="table-wrap"><table class="plan-table cash" id="tblCash"></table></div>
-      <p class="hint" id="cashHint"></p>
-    </div>
-
-    <div class="card">
-      <h3><span class="num">3</span>Your corpus as entered vs this plan</h3>
-      <div class="table-wrap"><table class="plan-table" id="tblCompare"></table></div>
-    </div>
-
-    <div class="card">
-      <h3><span class="num">4</span>Milestones</h3>
-      <ol class="timeline" id="milestones"></ol>
-    </div>
-
-    <div class="card">
-      <h3><span class="num">5</span>What to do</h3>
-      <div class="actions" id="actions"></div>
-    </div>
-
-    <div class="card" id="watchCard">
-      <h3><span class="num">6</span>Watch-outs</h3>
-      <ul class="tips" id="tips"></ul>
-    </div>
-
-    <div class="charts">
-      <div class="card"><h3>Corpus over time (this plan)</h3><div class="chart-box"><canvas id="chCorpus"></canvas></div></div>
-      <div class="card"><h3>Expenses vs income (this plan)</h3><div class="chart-box"><canvas id="chFlow"></canvas></div></div>
-      <div class="card"><h3>Recommended asset mix</h3><div class="chart-box"><canvas id="chMix"></canvas></div></div>
-      <div class="card"><h3>Taxable income vs tax-free limit</h3><div class="chart-box"><canvas id="chTax"></canvas></div></div>
-    </div>
-
-    <details class="card fold">
-      <summary>Year-by-year table</summary>
-      <div class="seg" role="radiogroup">
-        <label><input type="radio" name="yearView" value="plan" checked> This plan</label>
-        <label><input type="radio" name="yearView" value="entered"> As entered</label>
-      </div>
-      <div class="table-wrap"><table class="year-table" id="tblYears"></table></div>
-      <p class="hint">“To SIP” is income left after expenses, going to your planned investments and surplus. “SWP” is money withdrawn from your funds.</p>
-    </details>
-
-    <details class="card fold">
-      <summary>How these numbers are calculated</summary>
-      <div id="method" class="method"></div>
-    </details>
+    <div id="aiOut" class="ai-out"></div>
 
     <div class="card ai" id="claudeCard">
-      <h3><span class="num">7</span>Claude's full financial plan</h3>
+      <h3 id="claudeCardTitle">Get your plan from Claude</h3>
       <ol class="ai-steps">
-        <li><b>Copy the prompt.</b> It holds all your inputs and the projections above, and asks Claude to answer in a fixed format.
+        <li><b>Copy the prompt.</b> It holds all your inputs and the calculator's projections, and asks Claude to answer in a fixed format.
           <label class="field">Anything else Claude should know? (optional)
             <textarea id="aiNotes" rows="2" placeholder="e.g. I want low risk, I may take part-time work, parents depend on me"></textarea>
           </label>
@@ -229,7 +174,27 @@
       <div id="promptFallback"></div>
     </div>
 
-    <div id="aiOut" class="ai-out"></div>
+
+    <details class="card fold" id="calcFold">
+      <summary>Calculator projections (these numbers go into the prompt)</summary>
+      <div class="charts">
+      <div class="card"><h3>Corpus over time</h3><div class="chart-box"><canvas id="chCorpus"></canvas></div></div>
+      <div class="card"><h3>Expenses vs income</h3><div class="chart-box"><canvas id="chFlow"></canvas></div></div>
+      <div class="card"><h3>Calculator's suggested asset mix</h3><div class="chart-box"><canvas id="chMix"></canvas></div></div>
+      <div class="card"><h3>Taxable income vs tax-free limit</h3><div class="chart-box"><canvas id="chTax"></canvas></div></div>
+      </div>
+
+      <h3>Year-by-year</h3>
+      <div class="seg" role="radiogroup">
+        <label><input type="radio" name="yearView" value="plan" checked> Suggested split</label>
+        <label><input type="radio" name="yearView" value="entered"> As entered</label>
+      </div>
+      <div class="table-wrap"><table class="year-table" id="tblYears"></table></div>
+      <p class="hint">“To SIP” is income left after expenses, going to your planned investments and surplus. “SWP” is money withdrawn from your funds.</p>
+
+      <h3>How the numbers are calculated</h3>
+      <div id="method" class="method"></div>
+    </details>
 
     <p class="disclaimer">This tool gives estimates, not financial, tax or legal advice. Interest rates, tax rules and returns change; check with a SEBI-registered adviser or a CA before acting.</p>
     <div class="nav-row"><button class="btn" data-goto="3">← Back</button><button class="btn" onclick="window.print()">Print</button></div>

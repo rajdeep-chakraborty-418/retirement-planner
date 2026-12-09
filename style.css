@@ -212,3 +212,6 @@ a.btn { text-decoration: none; }
 .ai-plan .headline { font-size: 1.1rem; margin-top: .4rem; }
 .ai-plan .plan-table tr.in td { color: var(--good); }
 .ai-plan .plan-table tr.out td:last-child::before { content: "− "; }
+.ai-empty { border: 2px dashed var(--line); border-radius: var(--radius); padding: 1.2rem; color: var(--muted); text-align: center; }
+.ai-empty b { color: var(--ink); display: block; margin-bottom: .2rem; }
+#calcFold .charts .card { margin-top: .75rem; }
