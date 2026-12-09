@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Retirement Planner</title>
+  <meta name="description" content="Plan your retirement: corpus, expenses, investments, inflation, Indian tax check and Claude-powered recommendations. Your data stays in your browser.">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">◐</span>
+    <div>
+      <h1>Retirement Planner</h1>
+      <p class="tagline">Your data stays in this browser. Nothing is uploaded.</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button class="btn ghost" id="btnExport" title="Download a backup of everything you entered">Export</button>
+    <label class="btn ghost" title="Load a backup file">Import<input type="file" id="fileImport" accept="application/json" hidden></label>
+    <button class="btn ghost danger" id="btnReset" title="Clear your data and load sample values">Reset</button>
+  </div>
+</header>
+
+<nav class="steps" id="steps" aria-label="Steps">
+  <button data-step="0" class="step active"><span>1</span>Basics</button>
+  <button data-step="1" class="step"><span>2</span>Corpus</button>
+  <button data-step="2" class="step"><span>3</span>Expenses</button>
+  <button data-step="3" class="step"><span>4</span>Investments</button>
+  <button data-step="4" class="step"><span>5</span>Your plan</button>
+</nav>
+
+<main>
+  <!-- STEP 1 -->
+  <section class="panel" data-panel="0">
+    <h2>When do you retire, and how far should we look?</h2>
+    <div class="grid3">
+      <label class="field">Planned retirement month
+        <input type="month" id="retMonth">
+      </label>
+      <label class="field">Projection timeline (years)
+        <input type="number" id="years" min="1" max="60" step="1">
+      </label>
+      <label class="field">Your age today
+        <input type="number" id="age" min="18" max="90" step="1">
+      </label>
+    </div>
+    <p class="hint" id="basicsHint"></p>
+
+    <details class="assump" open>
+      <summary>Assumptions (edit if you disagree)</summary>
+      <div class="grid3">
+        <label class="field">General inflation %/yr
+          <input type="number" id="infGeneral" step="0.1">
+        </label>
+        <label class="field">Medical inflation %/yr
+          <input type="number" id="infMedical" step="0.1">
+        </label>
+        <label class="field">Step-up of planned investments %/yr
+          <input type="number" id="invStepUp" step="0.5">
+        </label>
+        <label class="field">Tax-free income limit (₹, new regime)
+          <input type="number" id="taxLimit" step="10000">
+        </label>
+        <label class="field">Safe withdrawal rate %
+          <input type="number" id="swr" step="0.1">
+        </label>
+        <label class="field">Surplus cash goes to
+          <select id="surplusTarget"></select>
+        </label>
+      </div>
+      <p class="hint">Expenses are entered in <b>today's prices</b> and inflated up to your retirement month. Corpus is what you <b>expect to have at retirement</b>.</p>
+    </details>
+    <div class="nav-row"><span></span><button class="btn primary" data-goto="1">Next: Corpus →</button></div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section class="panel hidden" data-panel="1">
+    <h2>Corpus available at retirement</h2>
+    <p class="hint">Edit names, amounts and expected returns. The <b>Type</b> decides how it is taxed and whether it can fund withdrawals.</p>
+    <div class="table-wrap">
+      <table class="edit-table" id="tblCorpus">
+        <thead><tr><th>Category</th><th>Amount (₹)</th><th>Return %/yr</th><th>Type</th><th></th></tr></thead>
+        <tbody></tbody>
+        <tfoot><tr><td>Total investable</td><td id="corpusTotal" colspan="4"></td></tr></tfoot>
+      </table>
+    </div>
+    <div class="readd" id="readdCorpus"></div>
+    <div class="nav-row"><button class="btn" data-goto="0">← Back</button><button class="btn primary" data-goto="2">Next: Expenses →</button></div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section class="panel hidden" data-panel="2">
+    <h2>Expected expenditure (today's prices)</h2>
+    <h3>Monthly</h3>
+    <div class="table-wrap">
+      <table class="edit-table" id="tblExpM">
+        <thead><tr><th>Category</th><th>₹ / month</th><th>Price rise %/yr</th><th></th></tr></thead>
+        <tbody></tbody>
+        <tfoot><tr><td>Total per month</td><td id="expMTotal" colspan="3"></td></tr></tfoot>
+      </table>
+    </div>
+    <div class="readd" id="readdExpM"></div>
+
+    <h3>Yearly</h3>
+    <div class="table-wrap">
+      <table class="edit-table" id="tblExpY">
+        <thead><tr><th>Category</th><th>₹ / year</th><th>Price rise %/yr</th><th></th></tr></thead>
+        <tbody></tbody>
+        <tfoot><tr><td>Total per year</td><td id="expYTotal" colspan="3"></td></tr></tfoot>
+      </table>
+    </div>
+    <div class="readd" id="readdExpY"></div>
+    <div class="nav-row"><button class="btn" data-goto="1">← Back</button><button class="btn primary" data-goto="3">Next: Investments →</button></div>
+  </section>
+
+  <!-- STEP 4 -->
+  <section class="panel hidden" data-panel="3">
+    <h2>Planned investments after retirement</h2>
+    <p class="hint">These are paid from your income (interest) each year. If income runs short, they are reduced automatically, because withdrawing from your funds to invest back in them makes no sense.</p>
+    <h3>Monthly</h3>
+    <div class="table-wrap">
+      <table class="edit-table" id="tblInvM">
+        <thead><tr><th>Category</th><th>₹ / month</th><th>Goes into</th><th></th></tr></thead>
+        <tbody></tbody>
+        <tfoot><tr><td>Total per month</td><td id="invMTotal" colspan="3"></td></tr></tfoot>
+      </table>
+    </div>
+    <div class="readd" id="readdInvM"></div>
+
+    <h3>Yearly</h3>
+    <div class="table-wrap">
+      <table class="edit-table" id="tblInvY">
+        <thead><tr><th>Category</th><th>₹ / year</th><th>Goes into</th><th></th></tr></thead>
+        <tbody></tbody>
+        <tfoot><tr><td>Total per year</td><td id="invYTotal" colspan="3"></td></tr></tfoot>
+      </table>
+    </div>
+    <div class="readd" id="readdInvY"></div>
+    <div class="nav-row"><button class="btn" data-goto="2">← Back</button><button class="btn primary" data-goto="4">See my plan →</button></div>
+  </section>
+
+  <!-- STEP 5 -->
+  <section class="panel hidden" data-panel="4">
+    <h2>Your plan</h2>
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <h3>Recommendations</h3>
+      <ul class="tips" id="tips"></ul>
+    </div>
+
+    <div class="charts">
+      <div class="card"><h3>Corpus over time</h3><div class="chart-box"><canvas id="chCorpus"></canvas></div></div>
+      <div class="card"><h3>Yearly expenses vs income</h3><div class="chart-box"><canvas id="chFlow"></canvas></div></div>
+      <div class="card"><h3>Asset mix at retirement</h3><div class="chart-box"><canvas id="chMix"></canvas></div></div>
+      <div class="card"><h3>Taxable income vs ₹12 lakh limit</h3><div class="chart-box"><canvas id="chTax"></canvas></div></div>
+    </div>
+
+    <div class="card">
+      <h3>Year-by-year</h3>
+      <div class="table-wrap"><table class="year-table" id="tblYears"></table></div>
+      <p class="hint">“To SIP” is what your income left over for planned investments and surplus. “SWP” is what had to be withdrawn from your funds. Tax is an estimate under the new regime (slabs, ₹12 lakh rebate, 12.5% LTCG above ₹1.25 lakh, 4% cess; no marginal relief).</p>
+    </div>
+
+    <div class="card ai">
+      <h3>Ask Claude for a full financial plan</h3>
+      <p class="hint">Sends your inputs and the projection above to Claude using <b>your own Anthropic API key</b>, straight from this browser. Usage is billed to your API account.</p>
+      <div class="grid3">
+        <label class="field">Anthropic API key
+          <input type="password" id="apiKey" placeholder="sk-ant-..." autocomplete="off">
+        </label>
+        <label class="field">Model
+          <select id="model">
+            <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (balanced)</option>
+            <option value="claude-opus-5-5">Claude Opus 5.5 (deepest)</option>
+            <option value="claude-haiku-5-5">Claude Haiku 5.5 (fastest)</option>
+          </select>
+        </label>
+        <label class="field check"><input type="checkbox" id="rememberKey"> Remember key on this device</label>
+      </div>
+      <label class="field">Anything else Claude should know? (optional)
+        <textarea id="aiNotes" rows="2" placeholder="e.g. I want low risk, I may take part-time work, parents depend on me"></textarea>
+      </label>
+      <div class="nav-row">
+        <button class="btn" id="btnCopyPrompt" title="Copy the full prompt to paste into claude.ai instead">Copy prompt</button>
+        <button class="btn primary" id="btnAsk">Get Claude's plan</button>
+      </div>
+      <div id="aiOut" class="ai-out"></div>
+    </div>
+
+    <p class="disclaimer">This tool gives estimates, not financial, tax or legal advice. Interest rates, tax rules and returns change; check with a SEBI-registered adviser or a CA before acting.</p>
+    <div class="nav-row"><button class="btn" data-goto="3">← Back</button><button class="btn" onclick="window.print()">Print</button></div>
+  </section>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
