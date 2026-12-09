@@ -73,8 +73,14 @@
         <label class="field">Surplus cash goes to
           <select id="surplusTarget"></select>
         </label>
+        <label class="field">My expense amounts are in
+          <select id="priceBasis">
+            <option value="today">Today's prices (raise them to retirement)</option>
+            <option value="retirement">Retirement-year prices (use as entered)</option>
+          </select>
+        </label>
       </div>
-      <p class="hint">Expenses are entered in <b>today's prices</b> and inflated up to your retirement month. Corpus is what you <b>expect to have at retirement</b>.</p>
+      <p class="hint">Corpus is what you <b>expect to have at retirement</b>. Planned investments are taken as entered in the first year of retirement.</p>
     </details>
     <div class="nav-row"><span></span><button class="btn primary" data-goto="1">Next: Corpus →</button></div>
   </section>
@@ -148,25 +154,62 @@
   <!-- STEP 5 -->
   <section class="panel hidden" data-panel="4">
     <h2>Your plan</h2>
-    <div class="kpis" id="kpis"></div>
+    <div class="verdict" id="verdict"></div>
 
     <div class="card">
-      <h3>Recommendations</h3>
+      <h3><span class="num">1</span>Where to put your money</h3>
+      <p class="hint" id="allocHint"></p>
+      <div class="table-wrap"><table class="plan-table" id="tblAlloc"></table></div>
+      <ul class="notes" id="allocNotes"></ul>
+    </div>
+
+    <div class="card">
+      <h3><span class="num">2</span>Your monthly cash flow <span id="cashYear"></span></h3>
+      <div class="table-wrap"><table class="plan-table cash" id="tblCash"></table></div>
+      <p class="hint" id="cashHint"></p>
+    </div>
+
+    <div class="card">
+      <h3><span class="num">3</span>Your corpus as entered vs this plan</h3>
+      <div class="table-wrap"><table class="plan-table" id="tblCompare"></table></div>
+    </div>
+
+    <div class="card">
+      <h3><span class="num">4</span>Milestones</h3>
+      <ol class="timeline" id="milestones"></ol>
+    </div>
+
+    <div class="card">
+      <h3><span class="num">5</span>What to do</h3>
+      <div class="actions" id="actions"></div>
+    </div>
+
+    <div class="card" id="watchCard">
+      <h3><span class="num">6</span>Watch-outs</h3>
       <ul class="tips" id="tips"></ul>
     </div>
 
     <div class="charts">
-      <div class="card"><h3>Corpus over time</h3><div class="chart-box"><canvas id="chCorpus"></canvas></div></div>
-      <div class="card"><h3>Yearly expenses vs income</h3><div class="chart-box"><canvas id="chFlow"></canvas></div></div>
-      <div class="card"><h3>Asset mix at retirement</h3><div class="chart-box"><canvas id="chMix"></canvas></div></div>
-      <div class="card"><h3>Taxable income vs ₹12 lakh limit</h3><div class="chart-box"><canvas id="chTax"></canvas></div></div>
+      <div class="card"><h3>Corpus over time (this plan)</h3><div class="chart-box"><canvas id="chCorpus"></canvas></div></div>
+      <div class="card"><h3>Expenses vs income (this plan)</h3><div class="chart-box"><canvas id="chFlow"></canvas></div></div>
+      <div class="card"><h3>Recommended asset mix</h3><div class="chart-box"><canvas id="chMix"></canvas></div></div>
+      <div class="card"><h3>Taxable income vs tax-free limit</h3><div class="chart-box"><canvas id="chTax"></canvas></div></div>
     </div>
 
-    <div class="card">
-      <h3>Year-by-year</h3>
+    <details class="card fold">
+      <summary>Year-by-year table</summary>
+      <div class="seg" role="radiogroup">
+        <label><input type="radio" name="yearView" value="plan" checked> This plan</label>
+        <label><input type="radio" name="yearView" value="entered"> As entered</label>
+      </div>
       <div class="table-wrap"><table class="year-table" id="tblYears"></table></div>
-      <p class="hint">“To SIP” is what your income left over for planned investments and surplus. “SWP” is what had to be withdrawn from your funds. Tax is an estimate under the new regime (slabs, ₹12 lakh rebate, 12.5% LTCG above ₹1.25 lakh, 4% cess; no marginal relief).</p>
-    </div>
+      <p class="hint">“To SIP” is income left after expenses, going to your planned investments and surplus. “SWP” is money withdrawn from your funds.</p>
+    </details>
+
+    <details class="card fold">
+      <summary>How these numbers are calculated</summary>
+      <div id="method" class="method"></div>
+    </details>
 
     <div class="card ai">
       <h3>Ask Claude for a full financial plan</h3>
