@@ -732,17 +732,52 @@ ${REPLY_SCHEMA}
 
 /* ---------- Parse and render Claude's reply ---------- */
 function parseReply(text) {
-  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  let src = fence ? fence[1] : text;
+  return parseReplyDetailed(text).data;
+}
+// Copying from a chat window can add invisible characters (non-breaking spaces,
+// zero-width spaces), curly quotes, trailing commas or raw line breaks inside
+// strings. Try progressively stronger clean-ups before giving up.
+function parseReplyDetailed(text) {
+  if (!text) return { data: null, error: 'empty' };
+  let src = String(text).replace(/^﻿/, '');
+  const fence = src.match(/```(?:json|JSON)?\s*([\s\S]*?)```/);
+  if (fence && fence[1].includes('{')) src = fence[1];
   const a = src.indexOf('{'), z = src.lastIndexOf('}');
-  if (a < 0 || z <= a) return null;
-  src = src.slice(a, z + 1)
-    .replace(/[“”]/g, '"')          // smart quotes from copy/paste
-    .replace(/,\s*([}\]])/g, '$1');            // trailing commas
-  try {
-    const o = JSON.parse(src);
-    return o && typeof o === 'object' && (o.verdict || o.allocation) ? o : null;
-  } catch (_) { return null; }
+  if (a < 0 || z <= a) return { data: null, error: 'No { … } block found in the reply.' };
+  src = src.slice(a, z + 1);
+  const steps = [
+    (s) => s,
+    (s) => s.replace(/[   　]/g, ' ').replace(/[​-‍⁠﻿]/g, ''),
+    (s) => s.replace(/[“”„‟″«»]/g, '"'),
+    (s) => s.replace(/,\s*([}\]])/g, '$1'),
+    (s) => fixRawNewlines(s),
+  ];
+  let cur = src, lastErr = '';
+  for (const f of steps) {
+    cur = f(cur);
+    try {
+      const o = JSON.parse(cur);
+      if (o && typeof o === 'object' && (o.verdict || o.allocation)) return { data: o, error: null };
+      lastErr = 'The JSON has no "verdict" or "allocation" section.';
+    } catch (e) { lastErr = e.message; }
+  }
+  return { data: null, error: lastErr };
+}
+// Escape real line breaks and tabs that appear inside JSON strings.
+function fixRawNewlines(s) {
+  let out = '', inStr = false, esc = false;
+  for (const ch of s) {
+    if (inStr) {
+      if (esc) { esc = false; out += ch; continue; }
+      if (ch === '\\') { esc = true; out += ch; continue; }
+      if (ch === '"') { inStr = false; out += ch; continue; }
+      if (ch === '\n') { out += '\\n'; continue; }
+      if (ch === '\r') continue;
+      if (ch === '\t') { out += '\\t'; continue; }
+      out += ch;
+    } else { if (ch === '"') inStr = true; out += ch; }
+  }
+  return out;
 }
 const arr = (x) => (Array.isArray(x) ? x : []);
 const txt = (x) => esc(x == null ? '' : String(x));
@@ -759,11 +794,13 @@ function renderReply() {
   const when = c.savedAt ? new Date(c.savedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '';
   const stale = c.hash && c.hash !== inputsHash()
     ? '<div class="stale">Your inputs have changed since this plan was made. Copy the prompt again for an up-to-date plan.</div>' : '';
-  const o = parseReply(c.reply);
+  const parsed = parseReplyDetailed(c.reply);
+  const o = parsed.data;
   if (!o) {
     const html = typeof marked !== 'undefined' ? marked.parse(c.reply) : `<pre>${esc(c.reply)}</pre>`;
     out.innerHTML = `<article class="ai-plan">${stale}<header><h3>Claude's plan</h3><span class="meta">${when}</span></header>
-      <p class="err">This reply isn't in the structured format, so it's shown as plain text. In claude.ai, ask: “Reply again using only the JSON format from my prompt”, then paste the new reply.</p>
+      <p class="err">This reply couldn't be read as the structured format, so it's shown as plain text.</p>
+      <p class="hint">Tip: in claude.ai, use the <b>Copy</b> button under Claude's reply (not selecting the text), then paste here. If it still fails, ask Claude: “Reply again using only the JSON format from my prompt”.<br>Details: ${esc(parsed.error || '')}</p>
       <div class="ai-md">${typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(html) : `<pre>${esc(c.reply)}</pre>`}</div></article>`;
     return;
   }
@@ -904,4 +941,4 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // expose for tests
-window.__rp = { project, analyse, recommend, computeTax, parseReply, buildPrompt, defaultState, get state() { return state; }, set state(s) { state = s; } };
+window.__rp = { project, analyse, recommend, computeTax, parseReply, parseReplyDetailed, buildPrompt, defaultState, get state() { return state; }, set state(s) { state = s; } };
