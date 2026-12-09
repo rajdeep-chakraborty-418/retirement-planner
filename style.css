@@ -215,3 +215,9 @@ a.btn { text-decoration: none; }
 .ai-empty { border: 2px dashed var(--line); border-radius: var(--radius); padding: 1.2rem; color: var(--muted); text-align: center; }
 .ai-empty b { color: var(--ink); display: block; margin-bottom: .2rem; }
 #calcFold .charts .card { margin-top: .75rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .45rem; }
+.chip.toggle { border-style: solid; font-size: .85rem; padding: .3rem .8rem; }
+.chip.toggle.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+#avoidChips .chip.toggle.on { background: var(--bad); border-color: var(--bad); }
+[data-panel="4"] textarea { margin-top: .3rem; }
+[data-panel="4"] .field { margin-top: .6rem; }

@@ -93,6 +93,7 @@ function defaultState() {
       e('y_donate', 'Donations', 0, false, false),
       e('y_club', 'Club / memberships', 0, false, false),
     ],
+    strategy: defaultStrategy(),
     invM: [
       i('im_eq', 'Equity mutual fund SIP', 20000, 'c_eqmf'),
       i('im_debt', 'Debt fund SIP', 0, 'c_liq', false),
@@ -109,6 +110,17 @@ function defaultState() {
     ],
   };
 }
+function defaultStrategy() {
+  return { risk: '', maxEquity: '', maxDrawdown: '', targetIncome: '', emergencyMonths: '', planToAge: 90,
+    goals: [], prefer: [], avoid: [], sideIncome: '', sideIncomeToAge: '', dependents: '', bigExpenses: '', notes: '' };
+}
+const GOALS = ['Steady monthly income', 'Beat inflation', 'Protect my capital', 'Stay within the tax-free limit',
+  'Leave money for my family', 'Keep money easy to access', 'Never need to work again', 'Support my parents'];
+const INSTRUMENTS = ['Bank FDs', 'Small finance bank FDs', 'RBI Floating Rate Bonds', 'Post Office MIS', 'SCSS (60+)', 'PPF', 'NPS',
+  'Debt / liquid funds', 'Arbitrage funds', 'Balanced advantage / hybrid funds', 'Index funds', 'Active equity funds',
+  'Direct stocks', 'Gold / SGB / Gold ETF', 'REITs / InvITs', 'Corporate bonds / NCDs', 'Real estate', 'Annuity', 'Crypto'];
+const RISK_LABEL = { very_low: 'Very low: protect capital above all', low: 'Low: small, short dips are OK', moderate: 'Moderate: accept ups and downs for growth', high: 'High: growth first' };
+
 function defaultRetMonth() {
   const d = new Date();
   return `${d.getFullYear() + 1}-12`;
@@ -121,18 +133,23 @@ function load() {
     const raw = localStorage.getItem(STORE_KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      if (s && s.version === 1 && s.basics && Array.isArray(s.corpus)) { s.basics.priceBasis ||= 'today'; return s; }
+      if (s && s.version === 1 && s.basics && Array.isArray(s.corpus)) { s.basics.priceBasis ||= 'today'; s.strategy = { ...defaultStrategy(), ...(s.strategy || {}) }; return s; }
     }
   } catch (_) { /* storage blocked or corrupt */ }
   return defaultState();
 }
 let saveTimer = null;
+function saveNow() {
+  clearTimeout(saveTimer); saveTimer = null;
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) { /* ignore */ }
+}
 function save() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (_) { /* ignore */ }
-  }, 250);
+  saveTimer = setTimeout(saveNow, 250);
 }
+// never lose the last few keystrokes when the tab is closed or reloaded
+addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && saveTimer) saveNow(); });
 
 /* ---------- Formatting ---------- */
 const nf = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 });
@@ -649,7 +666,7 @@ const REPLY_SCHEMA = `{
 }`;
 
 function inputsHash() {
-  const src = JSON.stringify({ b: state.basics, c: state.corpus, m: state.expM, y: state.expY, i: state.invM, j: state.invY });
+  const src = JSON.stringify({ b: state.basics, c: state.corpus, m: state.expM, y: state.expY, i: state.invM, j: state.invY, s: state.strategy });
   let h = 5381; for (let i = 0; i < src.length; i++) h = ((h << 5) + h + src.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
 }
@@ -669,7 +686,6 @@ function buildPrompt() {
     ...res.rows.filter((r, i) => i < 5 || i % 5 === 4 || i === res.rows.length - 1)
       .map((r) => `${r.year} | ${r.age} | ${inr(r.expenses / 12)} | ${inr(r.income / 12)} | ${inr(r.toSip / 12)} | ${inr(r.swp)} | ${inr(r.tax)} | ${inr(r.taxable)} | ${inr(r.investable)} | ${inr(r.real)}`)].join('\n');
   const tips = analyse(P, R).map((x) => `- [${x.level}] ${x.title}: ${x.text}`).join('\n') || '(none)';
-  const notes = $('#aiNotes').value.trim();
   return `${SYSTEM}
 
 Please build me a complete, practical retirement financial plan (India).
@@ -680,7 +696,10 @@ Please build me a complete, practical retirement financial plan (India).
 - Assumptions: general inflation ${b.infGeneral}%, medical inflation ${b.infMedical}%, investment step-up ${b.invStepUp}%/yr, safe withdrawal rate ${b.swr}%
 - Expense amounts are in ${b.priceBasis === 'retirement' ? 'retirement-year prices' : "today's prices"}.
 - Tax: new regime; I want to stay within the ${inr(b.taxLimit)} tax-free income limit where sensible.
-${notes ? `- My notes: ${notes}\n` : ''}
+
+## My investment strategy & expectations (follow these)
+${strategyText()}
+
 ## Corpus expected at retirement
 ${corpus}
 
@@ -713,7 +732,8 @@ ${tbl(E)}
 ${tips}
 
 ## What I want from you
-1. Verdict: is this safe? Judge it to at least age 90, even if my timeline is shorter. Weak points. Do you agree with the bucket split?
+1. Verdict: is this safe? Judge it to at least age ${Math.max(90, num((state.strategy || {}).planToAge, 90))}, even if my timeline is shorter. Weak points. Do you agree with the bucket split?
+   Build the plan around my strategy & expectations above: respect my risk limits, preferred and avoided instruments, income target and goals. Where they conflict with my numbers (for example, the income I want isn't achievable at my risk level), say so plainly in weak_points and show the trade-off in scenarios.
 2. Exact allocation per instrument (amounts), keeping taxable income under the limit where sensible.
 3. Year-1 monthly cash flow, and the rules to follow every year (expense step-up, SIP, when to start SWP, rebalancing).
 4. What-if scenarios that change the outcome (costs, returns, part-time income, insurance).
@@ -871,11 +891,60 @@ function renderReply() {
   </article>`;
 }
 
+/* ---------- Strategy & expectations ---------- */
+function renderStrategy() {
+  const st = state.strategy || (state.strategy = defaultStrategy());
+  document.querySelectorAll('[data-s]').forEach((el) => { el.value = st[el.dataset.s] ?? ''; });
+  const chips = (id, key, list) => {
+    $(id).innerHTML = list.map((g) => `<button type="button" class="chip toggle ${st[key].includes(g) ? 'on' : ''}" data-chip="${key}" data-val="${esc(g)}">${esc(g)}</button>`).join('');
+  };
+  chips('#goalChips', 'goals', GOALS);
+  chips('#preferChips', 'prefer', INSTRUMENTS);
+  chips('#avoidChips', 'avoid', INSTRUMENTS);
+}
+function bindStrategy() {
+  document.addEventListener('input', (ev) => {
+    const k = ev.target.dataset?.s; if (!k) return;
+    state.strategy[k] = ev.target.value; save();
+  });
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-chip]'); if (!b) return;
+    const key = b.dataset.chip, val = b.dataset.val, list = state.strategy[key];
+    const i = list.indexOf(val);
+    if (i >= 0) list.splice(i, 1); else {
+      list.push(val);
+      // an instrument can't be both preferred and avoided
+      const other = key === 'prefer' ? 'avoid' : key === 'avoid' ? 'prefer' : null;
+      if (other) { const j = state.strategy[other].indexOf(val); if (j >= 0) state.strategy[other].splice(j, 1); }
+    }
+    save(); renderStrategy();
+  });
+}
+function strategyText() {
+  const s = state.strategy || defaultStrategy();
+  const L = [];
+  const add = (label, v, suffix = '') => { if (v !== '' && v != null && !(Array.isArray(v) && !v.length)) L.push(`- ${label}: ${Array.isArray(v) ? v.join(', ') : v}${suffix}`); };
+  add('Risk appetite', RISK_LABEL[s.risk] || '');
+  add('Most equity I am comfortable with', s.maxEquity, '% of corpus');
+  add('Biggest fall I can accept in a bad year', s.maxDrawdown, '%');
+  add('Monthly income I want', s.targetIncome ? `${inr(num(s.targetIncome))} (today's prices)` : '');
+  add('Emergency money to keep', s.emergencyMonths, ' months of expenses');
+  add('Plan until age', s.planToAge);
+  add('My goals', s.goals);
+  add('Instruments I prefer', s.prefer);
+  add('Instruments I want to avoid', s.avoid);
+  if (num(s.sideIncome) > 0) add('Part-time / other income', `${inr(num(s.sideIncome))}/month${s.sideIncomeToAge ? ` until age ${s.sideIncomeToAge}` : ''}`);
+  add('People who depend on me', s.dependents);
+  add('Big future expenses', s.bigExpenses);
+  if (s.notes && s.notes.trim()) L.push(`- In my own words: ${s.notes.trim()}`);
+  return L.length ? L.join('\n') : '(not filled in — use sensible defaults for a low-risk Indian retiree and say what you assumed)';
+}
+
 /* ---------- Steps, import/export ---------- */
 function go(step) {
   document.querySelectorAll('[data-panel]').forEach((p) => p.classList.toggle('hidden', p.dataset.panel !== String(step)));
   document.querySelectorAll('.step').forEach((s) => s.classList.toggle('active', s.dataset.step === String(step)));
-  if (String(step) === '4') renderResults();
+  if (String(step) === '5') renderResults();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 function bindChrome() {
@@ -892,7 +961,7 @@ function bindChrome() {
     try {
       const s = JSON.parse(await f.text());
       if (!s || s.version !== 1 || !s.basics || !Array.isArray(s.corpus)) throw new Error('Not a Retirement Planner backup');
-      s.basics.priceBasis ||= 'today'; state = s; save(); init(); toast('Backup loaded');
+      s.basics.priceBasis ||= 'today'; s.strategy = { ...defaultStrategy(), ...(s.strategy || {}) }; state = s; save(); init(); toast('Backup loaded');
     } catch (e) { alert(`Could not import: ${e.message}`); }
     ev.target.value = '';
   });
@@ -933,11 +1002,12 @@ function init() {
   basicsHint();
   renderCorpus(); renderExp('expM'); renderExp('expY');
   const active = document.querySelector('.step.active')?.dataset.step || '0';
-  if (active === '4') renderResults();
+  renderStrategy();
+  if (active === '5') renderResults();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  bindBasics(); bindTables(); bindChrome(); init();
+  bindBasics(); bindTables(); bindStrategy(); bindChrome(); init();
 });
 
 // expose for tests

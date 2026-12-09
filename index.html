@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Retirement Planner</title>
   <meta name="description" content="Plan your retirement: corpus, expenses, investments, inflation, Indian tax check and Claude-powered recommendations. Your data stays in your browser.">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js" defer></script>
-  <script src="app.js?v=5" defer></script>
+  <script src="app.js?v=6" defer></script>
 </head>
 <body>
 <header class="topbar">
@@ -32,7 +32,8 @@
   <button data-step="1" class="step"><span>2</span>Corpus</button>
   <button data-step="2" class="step"><span>3</span>Expenses</button>
   <button data-step="3" class="step"><span>4</span>Investments</button>
-  <button data-step="4" class="step"><span>5</span>Your plan</button>
+  <button data-step="4" class="step"><span>5</span>Strategy</button>
+  <button data-step="5" class="step"><span>6</span>Your plan</button>
 </nav>
 
 <main>
@@ -148,21 +149,79 @@
       </table>
     </div>
     <div class="readd" id="readdInvY"></div>
-    <div class="nav-row"><button class="btn" data-goto="2">← Back</button><button class="btn primary" data-goto="4">See my plan →</button></div>
+    <div class="nav-row"><button class="btn" data-goto="2">← Back</button><button class="btn primary" data-goto="4">Next: Strategy →</button></div>
   </section>
 
   <!-- STEP 5 -->
   <section class="panel hidden" data-panel="4">
+    <h2>Investment strategy &amp; expectations</h2>
+    <p class="hint">Tell Claude how you want your money managed. Everything here goes into the prompt, and Claude is asked to follow it and point out any conflicts with your numbers.</p>
+
+    <div class="grid3">
+      <label class="field">Risk appetite
+        <select data-s="risk">
+          <option value="">Not sure</option>
+          <option value="very_low">Very low: protect capital above all</option>
+          <option value="low">Low: small, short dips are OK</option>
+          <option value="moderate">Moderate: accept ups and downs for growth</option>
+          <option value="high">High: growth first</option>
+        </select>
+      </label>
+      <label class="field">Most equity I'm comfortable with (% of corpus)
+        <input type="number" data-s="maxEquity" min="0" max="100" step="5" placeholder="e.g. 40">
+      </label>
+      <label class="field">Biggest fall I can accept in a bad year (%)
+        <input type="number" data-s="maxDrawdown" min="0" max="100" step="1" placeholder="e.g. 10">
+      </label>
+      <label class="field">Monthly income I want in retirement (₹, today's prices)
+        <input type="number" data-s="targetIncome" min="0" step="1000" placeholder="e.g. 100000">
+      </label>
+      <label class="field">Emergency money to keep (months of expenses)
+        <input type="number" data-s="emergencyMonths" min="0" step="1" placeholder="e.g. 12">
+      </label>
+      <label class="field">Plan until age
+        <input type="number" data-s="planToAge" min="50" max="110" step="1" placeholder="e.g. 90">
+      </label>
+    </div>
+
+    <h3>My goals</h3>
+    <div class="chips" id="goalChips"></div>
+
+    <h3>Instruments I prefer</h3>
+    <div class="chips" id="preferChips"></div>
+
+    <h3>Instruments I want to avoid</h3>
+    <div class="chips" id="avoidChips"></div>
+
+    <h3>Other income and future plans</h3>
+    <div class="grid3">
+      <label class="field">Part-time / other income (₹ per month)
+        <input type="number" data-s="sideIncome" min="0" step="1000" placeholder="e.g. 25000">
+      </label>
+      <label class="field">…until age
+        <input type="number" data-s="sideIncomeToAge" min="30" max="100" step="1" placeholder="e.g. 55">
+      </label>
+      <label class="field">Who depends on me
+        <input type="text" data-s="dependents" placeholder="e.g. wife, both parents">
+      </label>
+    </div>
+    <label class="field">Big future expenses (what, roughly when, how much)
+      <textarea data-s="bigExpenses" rows="2" placeholder="e.g. car ₹10 lakh in 2032; house renovation ₹15 lakh around 2035"></textarea>
+    </label>
+    <label class="field">In my own words: how I want this plan to work
+      <textarea data-s="notes" rows="5" placeholder="e.g. I never want to touch FD principal. Keep my monthly income steady even in a market crash. I'm fine paying a little tax if it means less risk. I want to leave something for my family."></textarea>
+    </label>
+    <div class="nav-row"><button class="btn" data-goto="3">← Back</button><button class="btn primary" data-goto="5">See my plan →</button></div>
+  </section>
+
+  <section class="panel hidden" data-panel="5">
     <h2>Your plan</h2>
     <div id="aiOut" class="ai-out"></div>
 
     <div class="card ai" id="claudeCard">
       <h3 id="claudeCardTitle">Get your plan from Claude</h3>
       <ol class="ai-steps">
-        <li><b>Copy the prompt.</b> It holds all your inputs and the calculator's projections, and asks Claude to answer in a fixed format.
-          <label class="field">Anything else Claude should know? (optional)
-            <textarea id="aiNotes" rows="2" placeholder="e.g. I want low risk, I may take part-time work, parents depend on me"></textarea>
-          </label>
+        <li><b>Copy the prompt.</b> It holds all your inputs, your strategy and the calculator's projections, and asks Claude to answer in a fixed format.
           <div class="nav-row left"><button class="btn primary" id="btnCopyPrompt">Copy prompt</button><a class="btn ghost" href="https://claude.ai/new" target="_blank" rel="noopener">Open claude.ai ↗</a></div>
         </li>
         <li><b>Paste it into a new chat on claude.ai</b> and send.</li>
@@ -197,7 +256,7 @@
     </details>
 
     <p class="disclaimer">This tool gives estimates, not financial, tax or legal advice. Interest rates, tax rules and returns change; check with a SEBI-registered adviser or a CA before acting.</p>
-    <div class="nav-row"><button class="btn" data-goto="3">← Back</button><button class="btn" onclick="window.print()">Print</button></div>
+    <div class="nav-row"><button class="btn" data-goto="4">← Back</button><button class="btn" onclick="window.print()">Print</button></div>
   </section>
 </main>
 
